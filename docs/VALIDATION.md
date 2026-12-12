@@ -27,3 +27,4 @@ Passed on November 6, 2026: [target-platform build/check](https://github.com/net
 Verified source commit: `1b231b94f5006ad506e9a646940bd308b8e5ce1c`. This evidence identifies the exact tested source; a later documentation-only commit does not change that source.
 
 The commands listed above passed. Native GUI/manual acceptance is not claimed by this CI result.
+## December 11, 2026 desktop reviewFour Python unit tests passed on Windows. An acceptance harness opened the Tk 8.6 interface against a temporary store and invoked the native widget callbacks for adding and removing ingredients, filtering to ready meals, retaining selections while ranks change, exporting multiple meals, adding a recipe, and reopening the store. The harness also simulated a write failure and verified that a shopping export cannot overwrite the pantry file. File dialogs used synthetic return values.

@@ -12,6 +12,7 @@ First-release learning implementation, with explicit scope below. This is one in
 
 - Add and remove pantry ingredients.
 - Rank built-in/custom recipes by missing ingredient count.
+- Filter to recipes that are ready to cook and retain visible meal selections when their ranking changes.
 - Select several meals and export a deduplicated shopping list.
 - Save inventory and recipes to a local JSON store.
 
@@ -53,7 +54,7 @@ See [validation record](docs/VALIDATION.md) for observed checks and their limits
 
 ## Limitations and next steps
 
-Ingredient presence is tracked, not quantities, nutritional content, allergens, expiry dates, or portions. Matching is exact after trimming/case folding; no plural or synonym recognition. The app does not provide cooking instructions. Only one instance should edit a store. Failed saves show an error but the in-memory form may retain changes; retry before closing. Shopping exports are text files and may replace the file you choose.
+Ingredient presence is tracked without quantities, nutritional content, allergens, expiry dates, or portions. Matching is exact after trimming and case folding. The app does not provide cooking instructions. Use one instance to edit a store. A failed save keeps the existing store and displayed lists intact. Shopping exports are text files and may replace the file you choose, with the pantry store protected from export.
 
 ## Troubleshooting
 

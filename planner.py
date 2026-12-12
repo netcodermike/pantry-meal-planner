@@ -15,14 +15,18 @@ DEFAULT_RECIPES = [
 def normalize(value):
     return value.strip().casefold()
 
-def rank_recipes(pantry, recipes):
+def rank_entries(pantry, recipes):
     available = {normalize(x) for x in pantry}
     ranked = []
-    for recipe in recipes:
+    for index, recipe in enumerate(recipes):
         ingredients = {normalize(x) for x in recipe['ingredients']}
         missing = sorted(ingredients - available)
-        ranked.append((recipe['name'], missing, len(ingredients & available)))
+        ranked.append((recipe['name'], missing, len(ingredients & available), index))
     return sorted(ranked, key=lambda row: (len(row[1]), -row[2], row[0]))
+
+
+def rank_recipes(pantry, recipes):
+    return [entry[:3] for entry in rank_entries(pantry, recipes)]
 
 def validate(data):
     if not isinstance(data, dict) or not isinstance(data.get('pantry'), list) or not isinstance(data.get('recipes'), list):
@@ -45,6 +49,15 @@ def save(path, data):
     finally:
         if os.path.exists(name): os.unlink(name)
 
+
+def export_shopping(destination, store, items):
+    destination, store = Path(destination), Path(store)
+    if (destination.resolve() == store.resolve()
+            or (destination.exists() and store.exists() and destination.samefile(store))):
+        raise ValueError('Choose a different file from the pantry store')
+    destination.write_text('\n'.join(items) + '\n', encoding='utf-8')
+
+
 def launch(path):
     import tkinter as tk
     from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -57,40 +70,74 @@ def launch(path):
     row = ttk.Frame(main); row.pack(fill='x')
     ingredient = ttk.Entry(row); ingredient.pack(side='left', fill='x', expand=True)
     pantry_list = tk.Listbox(main, height=5); pantry_list.pack(fill='x', pady=10)
+    ready_only = tk.BooleanVar(root)
+    ttk.Checkbutton(main, text='Ready to cook only', variable=ready_only,
+                    command=lambda: refresh()).pack(anchor='w', pady=(0, 6))
     meals = tk.Listbox(main, selectmode='extended', exportselection=False); meals.pack(fill='both', expand=True)
     ranked = []
+
     def refresh():
         nonlocal ranked
+        selected = {ranked[index][3] for index in meals.curselection()}
         pantry_list.delete(0, 'end')
-        for item in sorted(data['pantry']): pantry_list.insert('end', item)
-        ranked = rank_recipes(data['pantry'], data['recipes']); meals.delete(0, 'end')
-        for name, missing, hits in ranked:
-            meals.insert('end', f'{name} — '+('ready to cook' if not missing else 'need: '+', '.join(missing)))
-    def persist():
-        try: save(path, data); refresh()
-        except (OSError, ValueError) as e: messagebox.showerror('Save failed', str(e))
+        for item in sorted(data['pantry']):
+            pantry_list.insert('end', item)
+        entries = rank_entries(data['pantry'], data['recipes'])
+        ranked = [entry for entry in entries if not entry[1]] if ready_only.get() else entries
+        meals.delete(0, 'end')
+        for index, (name, missing, _, recipe_index) in enumerate(ranked):
+            meals.insert('end', f'{name} — ' + ('ready to cook' if not missing else 'need: ' + ', '.join(missing)))
+            if recipe_index in selected:
+                meals.selection_set(index)
+
+    def persist(updated):
+        nonlocal data
+        try:
+            save(path, updated)
+        except (OSError, ValueError) as error:
+            messagebox.showerror('Save failed', str(error))
+            return False
+        data = updated
+        refresh()
+        return True
+
     def add():
         value = normalize(ingredient.get())
-        if value and value not in data['pantry']: data['pantry'].append(value); persist()
-        ingredient.delete(0, 'end')
+        if not value:
+            return
+        if value in {normalize(item) for item in data['pantry']} or persist({**data, 'pantry': [*data['pantry'], value]}):
+            ingredient.delete(0, 'end')
+
     def remove():
-        selected = [pantry_list.get(i) for i in pantry_list.curselection()]
-        data['pantry'] = [x for x in data['pantry'] if x not in selected]; persist()
+        selected = {pantry_list.get(i) for i in pantry_list.curselection()}
+        if selected:
+            persist({**data, 'pantry': [item for item in data['pantry'] if item not in selected]})
+
     def recipe():
         name = simpledialog.askstring('New recipe', 'Recipe name:', parent=root)
         if not name or not name.strip(): return
         raw = simpledialog.askstring('Ingredients', 'Comma-separated ingredients:', parent=root)
         if not raw: return
         values = sorted({normalize(x) for x in raw.split(',') if normalize(x)})
-        if values: data['recipes'].append({'name': name.strip(), 'ingredients': values}); persist()
+        if values:
+            new_recipe = {'name': name.strip(), 'ingredients': values}
+            persist({**data, 'recipes': [*data['recipes'], new_recipe]})
+
     def shopping():
         selected = meals.curselection()
-        if not selected: messagebox.showinfo('Choose meals', 'Select one or more meals first.'); return
+        if not selected:
+            messagebox.showinfo('Choose meals', 'Select one or more meals first.')
+            return
         items = sorted({item for i in selected for item in ranked[i][1]})
+        if not items:
+            messagebox.showinfo('Shopping list', 'You already have everything for these meals.')
+            return
         destination = filedialog.asksaveasfilename(defaultextension='.txt', filetypes=[('Text', '*.txt')])
         if destination:
-            try: Path(destination).write_text('\n'.join(items)+'\n', encoding='utf-8')
-            except OSError as e: messagebox.showerror('Export failed', str(e))
+            try:
+                export_shopping(destination, path, items)
+            except (OSError, ValueError) as error:
+                messagebox.showerror('Export failed', str(error))
     ttk.Button(row, text='Add ingredient', command=add).pack(side='right')
     controls = ttk.Frame(main); controls.pack(fill='x', pady=12)
     for label, command in [('Remove selected ingredient', remove), ('Add recipe', recipe), ('Export shopping list', shopping)]:
